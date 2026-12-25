@@ -1,11 +1,6 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -19,8 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DarkMode
@@ -51,13 +49,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,6 +71,7 @@ import com.example.ui.components.SymbolSearchDialog
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.CalculatorScreen
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CompanyDetailsScreen
 import com.example.ui.screens.DictionaryScreen
 import com.example.ui.screens.EconomicMapScreen
 import com.example.ui.screens.FeedScreen
@@ -76,21 +82,64 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WatchlistScreen
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.USAStocksTheme
+import com.example.web.InvisibleSlotPrewarmer
+import com.example.web.TradingViewHtml
+import com.example.web.WebViewPoolManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
     USAStocksTheme(darkTheme = vm.isDarkMode) {
         val c = AppTheme.c
+        val context = LocalContext.current
+        val bgArgb = c.bg.toArgb()
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
+        // Keeps the Heatmap mounted in an invisible full-size container briefly after startup
+        // so TradingView's ResizeObserver fetches & renders AllUSA before the user taps Heatmaps.
+        var prewarmHeatmapActive by remember(vm.isDarkMode) { mutableStateOf(false) }
 
-        // Handle back press to close drawer if open, or return to Home if on other screen
+        // Staggered background preloading: prioritize Heatmap first (heaviest AllUSA treemap),
+        // followed by Screener and Company Details.
+        LaunchedEffect(vm.isDarkMode) {
+            delay(350L)
+            prewarmHeatmapActive = true
+            delay(900L)
+            WebViewPoolManager.preloadSlot(
+                context = context,
+                slotKey = WebViewPoolManager.SLOT_SCREENER,
+                html = TradingViewHtml.screener(isDark = vm.isDarkMode),
+                url = null,
+                cacheKey = "screener-dark-${vm.isDarkMode}",
+                bgArgb = bgArgb,
+                onSymbolClick = { url, sym -> vm.openCompanyDetails(url = url, symbol = sym) }
+            )
+            delay(1200L)
+            WebViewPoolManager.preloadSlot(
+                context = context,
+                slotKey = WebViewPoolManager.SLOT_COMPANY_DETAILS,
+                html = null,
+                url = TradingViewHtml.SYMBOL_URL,
+                cacheKey = TradingViewHtml.SYMBOL_URL,
+                bgArgb = bgArgb
+            )
+            // After 6s the AllUSA treemap is laid out and cached in memory; release the warm slot
+            delay(5000L)
+            prewarmHeatmapActive = false
+        }
+
+        // Handle back press to close drawer if open, or unwind sub-views before returning Home
         BackHandler(enabled = drawerState.isOpen) {
             scope.launch { drawerState.close() }
         }
         BackHandler(enabled = !drawerState.isOpen && vm.screen !is Screen.Home) {
-            vm.navigate(Screen.Home)
+            if (vm.screen is Screen.CompanyDetails && WebViewPoolManager.canGoBackCompanyDetails()) {
+                return@BackHandler
+            }
+            if (!vm.handleBackPress()) {
+                vm.navigate(Screen.Home)
+            }
         }
 
         ModalNavigationDrawer(
@@ -102,7 +151,8 @@ fun AppRoot(vm: MainViewModel) {
                 )
             },
             scrimColor = Color.Black.copy(alpha = 0.65f),
-            gesturesEnabled = true
+            // Prevent accidental swipe/scroll opening on mobile; only allow drag to close when already open
+            gesturesEnabled = drawerState.isOpen
         ) {
             Scaffold(
                 containerColor = c.bg,
@@ -121,26 +171,32 @@ fun AppRoot(vm: MainViewModel) {
                         .padding(innerPadding)
                         .background(c.bg)
                 ) {
-                    AnimatedContent(
-                        targetState = vm.screen,
-                        transitionSpec = {
-                            fadeIn(tween(160)) togetherWith fadeOut(tween(100))
-                        },
-                        label = "screen_transition"
-                    ) { screen ->
-                        when (screen) {
-                            is Screen.Home -> HomeScreen(vm)
-                            is Screen.Screener -> ScreenerScreen(vm)
-                            is Screen.Heatmaps -> HeatmapsScreen(vm)
-                            is Screen.Feed -> FeedScreen(vm)
-                            is Screen.Dictionary -> DictionaryScreen(vm)
-                            is Screen.Calculator -> CalculatorScreen(vm)
-                            is Screen.Calendar -> CalendarScreen(vm)
-                            is Screen.EconomicMap -> EconomicMapScreen(vm)
-                            is Screen.Watchlist -> WatchlistScreen(vm)
-                            is Screen.Settings -> SettingsScreen(vm)
-                            is Screen.About -> AboutScreen(vm)
-                        }
+                    // Invisible full-size Heatmap pre-warmer behind the active screen
+                    if (prewarmHeatmapActive && vm.screen !is Screen.Heatmaps) {
+                        InvisibleSlotPrewarmer(
+                            slotKey = WebViewPoolManager.SLOT_HEATMAP,
+                            html = TradingViewHtml.heatmap(isDark = vm.isDarkMode),
+                            cacheKey = "heatmap-dark-${vm.isDarkMode}",
+                            onSymbolUrlClicked = { url, sym ->
+                                vm.openCompanyDetails(url = url, symbol = sym)
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    when (vm.screen) {
+                        is Screen.Home -> HomeScreen(vm)
+                        is Screen.Screener -> ScreenerScreen(vm)
+                        is Screen.Heatmaps -> HeatmapsScreen(vm)
+                        is Screen.Feed -> FeedScreen(vm)
+                        is Screen.CompanyDetails -> CompanyDetailsScreen(vm)
+                        is Screen.Dictionary -> DictionaryScreen(vm)
+                        is Screen.Calculator -> CalculatorScreen(vm)
+                        is Screen.Calendar -> CalendarScreen(vm)
+                        is Screen.EconomicMap -> EconomicMapScreen(vm)
+                        is Screen.Watchlist -> WatchlistScreen(vm)
+                        is Screen.Settings -> SettingsScreen(vm)
+                        is Screen.About -> AboutScreen(vm)
                     }
 
                     // Symbol Search Dialog
@@ -249,10 +305,11 @@ private fun AppTopBar(
 }
 
 private fun screenLabel(s: Screen): String = when (s) {
-    is Screen.Home -> "Market Overview"
+    is Screen.Home -> "Market Watchlist"
     is Screen.Screener -> "Stock Screener"
     is Screen.Heatmaps -> "Market Heatmap"
     is Screen.Feed -> "Wealth Orbit Centre"
+    is Screen.CompanyDetails -> "Company Details"
     is Screen.Dictionary -> "Financial Dictionary"
     is Screen.Calculator -> "Stock Calculator"
     is Screen.Calendar -> "Economic Calendar"
@@ -263,7 +320,7 @@ private fun screenLabel(s: Screen): String = when (s) {
 }
 
 // -------------------------------------------------------------
-// BOTTOM NAVIGATION BAR (4 tabs)
+// BOTTOM NAVIGATION BAR (4 tabs — Company Details stays in Drawer only)
 // -------------------------------------------------------------
 @Composable
 private fun AppBottomBar(vm: MainViewModel) {
@@ -313,7 +370,7 @@ private fun AppBottomBar(vm: MainViewModel) {
 }
 
 // -------------------------------------------------------------
-// NAVIGATION DRAWER
+// NAVIGATION DRAWER (Opens only when user taps the menu button)
 // -------------------------------------------------------------
 @Composable
 private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
@@ -328,6 +385,7 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
             modifier = Modifier
                 .fillMaxHeight()
                 .background(c.surface)
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 18.dp)
         ) {
             // Header
@@ -367,7 +425,7 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             DrawerSectionHeader("NAVIGATION")
 
             DrawerItem("Home", Icons.Default.Home, vm.screen is Screen.Home) {
@@ -388,8 +446,12 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
-            DrawerSectionHeader("TOOLS")
+            DrawerSectionHeader("TOOLS & DETAILS")
 
+            DrawerItem("Company Details", Icons.Default.Analytics, vm.screen is Screen.CompanyDetails) {
+                vm.openCompanyDetails()
+                onClose()
+            }
             DrawerItem("Stock Calculators", Icons.Default.Calculate, vm.screen is Screen.Calculator) {
                 vm.navigate(Screen.Calculator)
                 onClose()
@@ -423,7 +485,7 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
                 onClose()
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(20.dp))
 
             // Clean bottom footer
             Row(
@@ -433,7 +495,7 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "USA Stocks v1.0.0",
+                    text = "USA Stocks v3.0",
                     color = c.textTertiary,
                     fontSize = 11.sp
                 )

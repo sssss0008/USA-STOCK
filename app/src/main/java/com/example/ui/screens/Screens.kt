@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -34,14 +35,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.StackedLineChart
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -62,7 +71,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,158 +87,41 @@ import com.example.ui.components.SectionTitle
 import com.example.ui.data.DictionaryEntry
 import com.example.ui.data.FinancialDictionaryData
 import com.example.ui.theme.AppTheme
+import com.example.web.PooledTradingViewWebView
 import com.example.web.TradingViewHtml
 import com.example.web.TradingViewWebView
+import com.example.web.WebViewPoolManager
 import java.util.Locale
 
 // -------------------------------------------------------------
-// HOME — Clean Market Overview & Quick Navigation Hub
-// (Removed ticker tape, symbol overview, and quick symbol switch)
+// HOME — Clean Full-Screen Scrollable Live Market Watchlist
 // -------------------------------------------------------------
 @Composable
 fun HomeScreen(vm: MainViewModel) {
     val c = AppTheme.c
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
-            .verticalScroll(rememberScrollState())
+            .padding(6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, c.border, RoundedCornerShape(12.dp))
             .testTag("home_screen")
     ) {
-        Spacer(Modifier.height(12.dp))
-
-        // Clean Market Snapshot Banner
-        SectionTitle(
-            title = "US Market Hub",
-            subtitle = "Real-time indices, blue chips, and institutional screener"
+        PooledTradingViewWebView(
+            slotKey = WebViewPoolManager.SLOT_HOME,
+            html = TradingViewHtml.marketOverview(isDark = vm.isDarkMode),
+            cacheKey = "home-market-overview-dark-${vm.isDarkMode}",
+            onSymbolUrlClicked = { url, symbol ->
+                vm.openCompanyDetails(url = url, symbol = symbol)
+            }
         )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            HomeStatCard("S&P 500", "5,864.67", "+0.40%", true, Modifier.weight(1f))
-            HomeStatCard("Nasdaq 100", "20,388.90", "+0.63%", true, Modifier.weight(1f))
-            HomeStatCard("Dow Jones", "42,863.86", "-0.15%", false, Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Quick Tools Hub
-        SectionTitle(
-            title = "Trading Tools & Analytics",
-            subtitle = "Direct access to market scanner, heatmaps, and calculators"
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HomeShortcutButton("Screener", Icons.Default.Tune, c.blue, Modifier.weight(1f)) {
-                vm.navigate(Screen.Screener)
-            }
-            HomeShortcutButton("Heatmap", Icons.Default.GridView, c.up, Modifier.weight(1f)) {
-                vm.navigate(Screen.Heatmaps)
-            }
-            HomeShortcutButton("Calculators", Icons.Default.Calculate, c.amber, Modifier.weight(1f)) {
-                vm.navigate(Screen.Calculator)
-            }
-            HomeShortcutButton("Dictionary", Icons.Default.MenuBook, c.violet, Modifier.weight(1f)) {
-                vm.navigate(Screen.Dictionary)
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        SectionTitle(
-            title = "Live Market Watchlist",
-            subtitle = "Major Indices · S&P 500 Equities · Digital Assets"
-        )
-
-        // Market Overview Widget (Full height, dark mode)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(480.dp)
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, c.border, RoundedCornerShape(14.dp))
-                .background(c.surface)
-        ) {
-            TradingViewWebView(
-                html = TradingViewHtml.marketOverview(isDark = vm.isDarkMode),
-                cacheKey = "home-market-overview-dark-${vm.isDarkMode}"
-            )
-        }
-
-        Spacer(Modifier.height(36.dp))
-    }
-}
-
-@Composable
-private fun HomeStatCard(
-    title: String,
-    price: String,
-    change: String,
-    isPositive: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val c = AppTheme.c
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(12.dp))
-            .padding(10.dp)
-    ) {
-        Column {
-            Text(title, color = c.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(4.dp))
-            Text(price, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                change,
-                color = if (isPositive) c.up else c.down,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeShortcutButton(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val c = AppTheme.c
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(title, color = c.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        }
     }
 }
 
 // -------------------------------------------------------------
-// SCREENER — Web Component Screener (Default Dark Mode)
+// SCREENER — Preloaded Web Component Screener (Dark Mode, no copyright strip)
 // -------------------------------------------------------------
 @Composable
 fun ScreenerScreen(vm: MainViewModel) {
@@ -241,15 +135,19 @@ fun ScreenerScreen(vm: MainViewModel) {
             .border(1.dp, c.border, RoundedCornerShape(12.dp))
             .testTag("screener_screen")
     ) {
-        TradingViewWebView(
+        PooledTradingViewWebView(
+            slotKey = WebViewPoolManager.SLOT_SCREENER,
             html = TradingViewHtml.screener(isDark = vm.isDarkMode),
-            cacheKey = "screener-dark-${vm.isDarkMode}"
+            cacheKey = "screener-dark-${vm.isDarkMode}",
+            onSymbolUrlClicked = { url, symbol ->
+                vm.openCompanyDetails(url = url, symbol = symbol)
+            }
         )
     }
 }
 
 // -------------------------------------------------------------
-// HEATMAPS — Web Component Heatmap (Default Dark Mode)
+// HEATMAPS — Preloaded Web Component Heatmap (Dark Mode, no copyright strip)
 // -------------------------------------------------------------
 @Composable
 fun HeatmapsScreen(vm: MainViewModel) {
@@ -263,85 +161,18 @@ fun HeatmapsScreen(vm: MainViewModel) {
             .border(1.dp, c.border, RoundedCornerShape(12.dp))
             .testTag("heatmaps_screen")
     ) {
-        TradingViewWebView(
+        PooledTradingViewWebView(
+            slotKey = WebViewPoolManager.SLOT_HEATMAP,
             html = TradingViewHtml.heatmap(isDark = vm.isDarkMode),
-            cacheKey = "heatmap-dark-${vm.isDarkMode}"
+            cacheKey = "heatmap-dark-${vm.isDarkMode}",
+            onSymbolUrlClicked = { url, symbol ->
+                vm.openCompanyDetails(url = url, symbol = symbol)
+            }
         )
     }
 }
 
-// -------------------------------------------------------------
-// FEED — Wealth Orbit Centre In-App Embeds (Facebook & YouTube)
-// (Replaced Details screen)
-// -------------------------------------------------------------
-@Composable
-fun FeedScreen(vm: MainViewModel) {
-    val c = AppTheme.c
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val feedTabs = listOf("YouTube Broadcasts", "Facebook Updates")
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.bg)
-            .testTag("feed_screen")
-    ) {
-        SectionTitle(
-            title = "Wealth Orbit Centre",
-            subtitle = "Official social updates and trading broadcasts"
-        )
-
-        // Tab switcher
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            feedTabs.forEachIndexed { index, tabName ->
-                val selected = selectedTab == index
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) c.blue else c.surface2)
-                        .border(1.dp, if (selected) c.blue else c.border, RoundedCornerShape(10.dp))
-                        .clickable { selectedTab = index }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tabName,
-                        color = if (selected) Color.White else c.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, c.border, RoundedCornerShape(12.dp))
-        ) {
-            val feedHtml = if (selectedTab == 0) {
-                TradingViewHtml.wealthOrbitYouTubeEmbed(isDark = vm.isDarkMode)
-            } else {
-                TradingViewHtml.wealthOrbitFacebookEmbed(isDark = vm.isDarkMode)
-            }
-
-            TradingViewWebView(
-                html = feedHtml,
-                cacheKey = "wealth-orbit-feed-$selectedTab-${vm.isDarkMode}"
-            )
-        }
-    }
-}
+// FeedScreen has been moved to FeedScreen.kt for modularity.
 
 // -------------------------------------------------------------
 // DICTIONARY — 1,000+ Financial & Stock Market Words
@@ -545,12 +376,12 @@ private fun DictionaryEntryCard(entry: DictionaryEntry) {
 }
 
 // -------------------------------------------------------------
-// CALCULATOR HUB — Grid View of 12 Financial Calculators
+// CALCULATOR HUB — Grid View of 12 Financial Calculators (Vector Icons)
 // -------------------------------------------------------------
 data class CalculatorItem(
     val id: String,
     val name: String,
-    val symbolEmoji: String,
+    val icon: ImageVector,
     val tag: String,
     val description: String,
     val accentColor: Color
@@ -560,20 +391,20 @@ data class CalculatorItem(
 fun CalculatorScreen(vm: MainViewModel) {
     val c = AppTheme.c
 
-    val calculators = remember {
+    val calculators = remember(c) {
         listOf(
-            CalculatorItem("pnl", "Profit & Loss / ROI", "📊", "Equity Returns", "Calculate dollar profit, return percentage, and commission deduction.", c.blue),
-            CalculatorItem("dca", "Dollar Cost Averaging", "📉", "Cost Basis", "Find your combined average share price across multiple dip purchases.", c.up),
-            CalculatorItem("pos_size", "Position Sizing & Risk", "🛡️", "Risk Control", "Calculate exact share quantity based on account risk and stop loss.", c.amber),
-            CalculatorItem("dividend", "Dividend & DRIP", "💰", "Passive Income", "Project annual dividend payouts and compounding reinvestment growth.", c.up),
-            CalculatorItem("compound", "Compound Interest", "📈", "Wealth Building", "Forecast long-term growth with periodic deposits and interest rates.", c.violet),
-            CalculatorItem("options", "Options Break-Even", "⚡", "Derivatives", "Calculate call/put strike break-evens, maximum profit, and risk.", c.blueLight),
-            CalculatorItem("split", "Stock Split Adjuster", "✂️", "Corporate Actions", "Recalculate share volume and adjusted price after a forward or reverse split.", c.blue),
-            CalculatorItem("margin", "Margin & Leverage", "⚖️", "Purchasing Power", "Determine required maintenance margin and maximum borrowable buying power.", c.down),
-            CalculatorItem("fibonacci", "Fibonacci Retracement", "📐", "Technical Levels", "Calculate 23.6%, 38.2%, 50%, and 61.8% support and resistance zones.", c.amber),
-            CalculatorItem("pivot", "Floor Pivot Points", "🎯", "Key Price Zones", "Generate classical pivot point, R1-R3 resistance, and S1-S3 support levels.", c.violet),
-            CalculatorItem("cagr", "CAGR Growth Rate", "🚀", "Annualized Return", "Calculate Compound Annual Growth Rate over multi-year holding periods.", c.up),
-            CalculatorItem("rule72", "Rule of 72 Doubling", "⏳", "Doubling Time", "Estimate the exact years required to double capital at a given rate.", c.blueLight)
+            CalculatorItem("pnl", "Profit & Loss / ROI", Icons.Rounded.QueryStats, "Equity Returns", "Calculate dollar profit, return percentage, and commission deduction.", c.blue),
+            CalculatorItem("dca", "Dollar Cost Averaging", Icons.Rounded.StackedLineChart, "Cost Basis", "Find your combined average share price across multiple dip purchases.", c.up),
+            CalculatorItem("pos_size", "Position Sizing & Risk", Icons.Rounded.Shield, "Risk Control", "Calculate exact share quantity based on account risk and stop loss.", c.amber),
+            CalculatorItem("dividend", "Dividend & DRIP", Icons.Rounded.Savings, "Passive Income", "Project annual dividend payouts and compounding reinvestment growth.", c.up),
+            CalculatorItem("compound", "Compound Interest", Icons.Rounded.AutoGraph, "Wealth Building", "Forecast long-term growth with periodic deposits and interest rates.", c.violet),
+            CalculatorItem("options", "Options Break-Even", Icons.Rounded.Bolt, "Derivatives", "Calculate call/put strike break-evens, maximum profit, and risk.", c.blueLight),
+            CalculatorItem("split", "Stock Split Adjuster", Icons.Rounded.CallSplit, "Corporate Actions", "Recalculate share volume and adjusted price after a forward or reverse split.", c.blue),
+            CalculatorItem("margin", "Margin & Leverage", Icons.Rounded.Balance, "Purchasing Power", "Determine required maintenance margin and maximum borrowable buying power.", c.down),
+            CalculatorItem("fibonacci", "Fibonacci Retracement", Icons.Rounded.Straighten, "Technical Levels", "Calculate 23.6%, 38.2%, 50%, and 61.8% support and resistance zones.", c.amber),
+            CalculatorItem("pivot", "Floor Pivot Points", Icons.Rounded.TrackChanges, "Key Price Zones", "Generate classical pivot point, R1-R3 resistance, and S1-S3 support levels.", c.violet),
+            CalculatorItem("cagr", "CAGR Growth Rate", Icons.Rounded.RocketLaunch, "Annualized Return", "Calculate Compound Annual Growth Rate over multi-year holding periods.", c.up),
+            CalculatorItem("rule72", "Rule of 72 Doubling", Icons.Rounded.HourglassTop, "Doubling Time", "Estimate the exact years required to double capital at a given rate.", c.blueLight)
         )
     }
 
@@ -589,36 +420,32 @@ fun CalculatorScreen(vm: MainViewModel) {
             label = "calculator_view_transition"
         ) { activeId ->
             if (activeId == null) {
-                // GRID VIEW OF ALL CALCULATORS
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp)
+                // FULL-HEIGHT SCROLLABLE GRID OF ALL 12 CALCULATORS
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    SectionTitle(
-                        title = "Financial Calculators Suite",
-                        subtitle = "Select a financial tool from the grid below"
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(640.dp)
-                    ) {
-                        items(calculators) { calc ->
-                            CalculatorGridCard(calc) {
-                                vm.selectCalculator(calc.id)
-                            }
+                    item(span = { GridItemSpan(2) }) {
+                        Column(modifier = Modifier.padding(bottom = 4.dp)) {
+                            SectionTitle(
+                                title = "Financial Calculators Suite",
+                                subtitle = "12 institutional stock, options & compounding calculators"
+                            )
                         }
                     }
 
-                    Spacer(Modifier.height(30.dp))
+                    items(calculators, key = { it.id }) { calc ->
+                        CalculatorGridCard(calc) {
+                            vm.selectCalculator(calc.id)
+                        }
+                    }
+
+                    item(span = { GridItemSpan(2) }) {
+                        Spacer(Modifier.height(16.dp))
+                    }
                 }
             } else {
                 // INDIVIDUAL ACTIVE CALCULATOR VIEW
@@ -633,11 +460,11 @@ fun CalculatorScreen(vm: MainViewModel) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { vm.selectCalculator(null) }
-                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = "Back to All Calculators",
                             tint = c.blue
                         )
                         Spacer(Modifier.width(6.dp))
@@ -675,12 +502,13 @@ private fun CalculatorGridCard(calc: CalculatorItem, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(145.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(152.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(c.surface)
-            .border(1.dp, c.border, RoundedCornerShape(14.dp))
+            .border(1.dp, c.border, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(12.dp)
+            .testTag("calculator_card_${calc.id}")
     ) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(
@@ -690,18 +518,31 @@ private fun CalculatorGridCard(calc: CalculatorItem, onClick: () -> Unit) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(calc.accentColor.copy(alpha = 0.15f)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    calc.accentColor.copy(alpha = 0.22f),
+                                    calc.accentColor.copy(alpha = 0.08f)
+                                )
+                            )
+                        )
+                        .border(1.dp, calc.accentColor.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(calc.symbolEmoji, fontSize = 17.sp)
+                    Icon(
+                        imageVector = calc.icon,
+                        contentDescription = calc.name,
+                        tint = calc.accentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(c.surface2)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
                 ) {
                     Text(calc.tag, color = c.textTertiary, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -720,7 +561,7 @@ private fun CalculatorGridCard(calc: CalculatorItem, onClick: () -> Unit) {
                     text = calc.description,
                     color = c.textSecondary,
                     fontSize = 10.sp,
-                    lineHeight = 13.sp,
+                    lineHeight = 14.sp,
                     maxLines = 2
                 )
             }
@@ -1439,7 +1280,10 @@ fun CalendarScreen(vm: MainViewModel) {
         ) {
             TradingViewWebView(
                 html = TradingViewHtml.economicCalendar(isDark = vm.isDarkMode),
-                cacheKey = "calendar-web-component-${vm.isDarkMode}"
+                cacheKey = "calendar-web-component-${vm.isDarkMode}",
+                onSymbolUrlClicked = { url, symbol ->
+                    vm.openCompanyDetails(url = url, symbol = symbol)
+                }
             )
         }
     }
@@ -1470,7 +1314,10 @@ fun EconomicMapScreen(vm: MainViewModel) {
         ) {
             TradingViewWebView(
                 html = TradingViewHtml.economicMap(isDark = vm.isDarkMode),
-                cacheKey = "econ-map-web-component-${vm.isDarkMode}"
+                cacheKey = "econ-map-web-component-${vm.isDarkMode}",
+                onSymbolUrlClicked = { url, symbol ->
+                    vm.openCompanyDetails(url = url, symbol = symbol)
+                }
             )
         }
     }
@@ -1501,7 +1348,10 @@ fun WatchlistScreen(vm: MainViewModel) {
         ) {
             TradingViewWebView(
                 html = TradingViewHtml.marketOverview(isDark = vm.isDarkMode),
-                cacheKey = "watchlist-full-page-${vm.isDarkMode}"
+                cacheKey = "watchlist-full-page-${vm.isDarkMode}",
+                onSymbolUrlClicked = { url, symbol ->
+                    vm.openCompanyDetails(url = url, symbol = symbol)
+                }
             )
         }
     }

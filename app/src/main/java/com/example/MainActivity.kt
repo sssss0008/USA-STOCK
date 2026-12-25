@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.AppRoot
 import com.example.ui.MainViewModel
 import com.example.ui.theme.USAStocksTheme
+import com.example.web.WebViewPoolManager
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,5 +20,12 @@ class MainActivity : ComponentActivity() {
                 AppRoot(vm)
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            WebViewPoolManager.clearAll()
+        }
+        super.onDestroy()
     }
 }
