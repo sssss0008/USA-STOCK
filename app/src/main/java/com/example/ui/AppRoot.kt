@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.ui.components.SymbolSearchDialog
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.CalculatorScreen
@@ -495,7 +496,7 @@ private fun AppDrawer(vm: MainViewModel, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "USA Stocks v3.0",
+                    text = "USA Stocks v${BuildConfig.VERSION_NAME}",
                     color = c.textTertiary,
                     fontSize = 11.sp
                 )

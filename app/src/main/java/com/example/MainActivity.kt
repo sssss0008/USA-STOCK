@@ -9,10 +9,12 @@ import com.example.ui.AppRoot
 import com.example.ui.MainViewModel
 import com.example.ui.theme.USAStocksTheme
 import com.example.web.WebViewPoolManager
+import com.example.web.cleanupWebViewVariationsSeeds
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupWebViewVariationsSeeds(applicationContext)
         enableEdgeToEdge()
         setContent {
             val vm: MainViewModel = viewModel()

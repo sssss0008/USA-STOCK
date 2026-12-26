@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.delay
+import java.io.File
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -90,6 +91,33 @@ fun isRunningOnEmulator(): Boolean {
         hardware.contains("ranchu") ||
         hardware.contains("goldfish") ||
         manufacturer.contains("genymotion")
+}
+
+/**
+ * Removes empty, truncated, or unsigned Chromium WebView variations seed files left in
+ * `app_webview/` before the first WebView initializes, preventing Chromium's
+ * `variations_seed_loader.cc: Seed missing signature.` startup error.
+ */
+fun cleanupWebViewVariationsSeeds(context: Context) {
+    try {
+        val dataDirPath = context.applicationInfo?.dataDir ?: return
+        val dataDir = File(dataDirPath)
+        val webViewDirs = dataDir.listFiles { file ->
+            file.isDirectory && file.name.startsWith("app_webview")
+        } ?: return
+
+        val emulator = isRunningOnEmulator()
+        val seedNames = listOf("variations_seed_new", "variations_seed")
+        for (dir in webViewDirs) {
+            for (name in seedNames) {
+                val seedFile = File(dir, name)
+                if (seedFile.exists() && (emulator || seedFile.length() < 64L)) {
+                    seedFile.delete()
+                }
+            }
+        }
+    } catch (_: Exception) {
+    }
 }
 
 private data class CompanyRedirect(val url: String, val symbol: String?)
